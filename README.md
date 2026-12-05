@@ -33,7 +33,7 @@ lar interactive application with two-handed controls, cinematic effects and seam
 Watch ChronoVision in action — real-time gesture-based
 time manipulation, scene switching and cinematic effects.
 
-[▶ Watch the demonstration](demo/ChronoVision_Demo.mp4)
+[▶ Watch the demonstration](demo/ChronoVision_demo.mp4)
 
 ## Features
 
