@@ -1,6 +1,6 @@
 <div align="center">
 
-# CHRONOVISION
+# C H R O N O V I S I O N
 
 ### Time at your fingertips.
 
