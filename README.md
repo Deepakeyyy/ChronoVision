@@ -1,3 +1,4 @@
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 <div align="center">
 
 # C H R O N O V I S I O N
@@ -225,10 +226,17 @@ The included tests cover core logic and synthetic rendering. The developer has a
 - Additional scenes and visual effects
 - Optional audio synchronization
 
-## License
+## 📄 License
 
-No software license has been selected yet. Public visibility does not grant permission to reuse or redistribute the code. Third-party dependencies and assets retain their own licenses.
+ChronoVision is licensed under the MIT License.
 
+You are free to use, modify, and distribute this project's
+source code in accordance with the license terms.
+
+See the [LICENSE](LICENSE) file for details.
+
+Third-party models and video footage are subject to
+their respective licenses.
 ---
 
 <div align="center">
