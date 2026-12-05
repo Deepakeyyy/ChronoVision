@@ -1,0 +1,613 @@
+
+import cv2
+import mediapipe as mp
+import numpy as np
+import math
+import time
+
+from mediapipe.tasks import python
+from mediapipe.tasks.python import vision
+
+# ==========================================
+# 1. LOAD AND CACHE VIDEO FRAMES
+# ==========================================
+
+video = cv2.VideoCapture(
+    r"C:\Users\Biddu\Downloads\video.mp4"
+)
+
+frames = []
+
+while True:
+
+    ret, frame = video.read()
+
+    if not ret:
+        break
+
+    frame = cv2.resize(frame, (640, 360))
+    frames.append(frame)
+
+video.release()
+
+if not frames:
+    raise RuntimeError("Could not load video.mp4")
+
+total_frames = len(frames)
+
+print("Loaded frames:", total_frames)
+
+# ==========================================
+# 2. CONFIGURE HAND DETECTION
+# ==========================================
+
+options = vision.HandLandmarkerOptions(
+    base_options=python.BaseOptions(
+        model_asset_path="hand_landmarker.task"
+    ),
+    running_mode=vision.RunningMode.VIDEO,
+    num_hands=1,
+    min_hand_detection_confidence=0.5,
+    min_hand_presence_confidence=0.5,
+    min_tracking_confidence=0.5
+)
+
+detector = vision.HandLandmarker.create_from_options(
+    options
+)
+
+# ==========================================
+# 3. INITIALIZE VARIABLES
+# ==========================================
+
+cap = cv2.VideoCapture(0)
+
+if not cap.isOpened():
+    cap.release()
+    detector.close()
+    raise RuntimeError("Could not access webcam")
+
+frame_index = 0
+percentage = 0
+
+# Calibration variables
+min_distance = None
+max_distance = None
+
+calibrated = False
+current_distance = None
+
+calibration_message = "Pinch fingers and press M"
+
+# Smoothing and deadband
+alpha = 0.15
+deadband = 2
+
+smoothed_distance = None
+
+# Timestamp variables
+start_time = time.perf_counter()
+last_timestamp = -1
+
+# ==========================================
+# 4. REAL-TIME PROCESSING
+# ==========================================
+def calculate_angle(a, b, c):
+
+    a = np.array(a, dtype=float)
+    b = np.array(b, dtype=float)
+    c = np.array(c, dtype=float)
+
+    ba = a - b
+    bc = c - b
+
+    dot_product = np.dot(ba, bc)
+
+    magnitude = (
+        np.linalg.norm(ba)
+        * np.linalg.norm(bc)
+    )
+
+    if magnitude == 0:
+        return 0.0
+
+    cosine = dot_product / magnitude
+
+    cosine = np.clip(cosine, -1.0, 1.0)
+
+    angle = np.degrees(np.arccos(cosine))
+
+    return angle
+def recognize_gesture(fingers):
+
+    if fingers == [0, 0, 0, 0]:
+        return "FIST"
+
+    elif fingers == [1, 1, 1, 1]:
+        return "OPEN PALM"
+
+    elif fingers == [1, 1, 0, 0]:
+        return "PEACE"
+
+    elif fingers == [1, 0, 0, 0]:
+        return "POINTING"
+
+    elif fingers == [1, 0, 0, 1]:
+        return "ROCK"
+
+    elif fingers == [1, 1, 1, 0]:
+        return "THREE FINGERS"
+
+    elif fingers == [0, 0, 0, 1]:
+        return "PINKY"
+
+    else:
+        return "UNKNOWN"
+
+try:
+
+    while True:
+
+        ret, camera = cap.read()
+
+        if not ret:
+            print("Could not read webcam frame")
+            break
+
+        camera = cv2.flip(camera, 1)
+
+        height, width = camera.shape[:2]
+
+        rgb = cv2.cvtColor(
+            camera, cv2.COLOR_BGR2RGB
+        )
+
+        mp_image = mp.Image(
+            image_format=mp.ImageFormat.SRGB,
+            data=rgb
+        )
+
+        timestamp = int(
+            (time.perf_counter() - start_time) * 1000
+        )
+
+        timestamp = max(timestamp, last_timestamp + 1)
+        last_timestamp = timestamp
+
+        result = detector.detect_for_video(
+            mp_image, timestamp
+        )
+
+        status = "PAUSED" if calibrated else "CALIBRATING"
+
+        # Reset current measurement every frame
+        current_distance = None
+
+        # Reset smoothing if hand disappears
+        if not result.hand_landmarks:
+            smoothed_distance = None
+
+        # ======================================
+        # 5. EXTRACT HAND LANDMARKS
+        # ======================================
+
+        for hand in result.hand_landmarks:
+
+            points = []
+
+            for landmark in hand:
+
+                x = int(landmark.x * width)
+                y = int(landmark.y * height)
+
+                points.append((x, y))
+            index_angle = calculate_angle(
+                points[5], points[6], points[7]
+            )
+
+            middle_angle = calculate_angle(
+                points[9], points[10], points[11]
+            )
+
+            ring_angle = calculate_angle(
+                points[13], points[14], points[15]
+            )
+
+            little_angle = calculate_angle(
+                points[17], points[18], points[19]
+            )
+            angles = [
+                index_angle,
+                middle_angle,
+                ring_angle,
+                little_angle
+            ]
+            fingers = []
+
+            for angle in angles:
+
+                if angle >= 160:
+                    fingers.append(1)
+
+                else:
+                    fingers.append(0)
+            names = ["Index", "Middle", "Ring", "Little"]
+            gesture = recognize_gesture(fingers)
+            print(
+                [round(a, 1) for a in angles],
+                fingers,
+                gesture
+            )
+            cv2.putText(
+                camera,
+                f"Gesture: {gesture}",
+                (20, 390),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.8,
+                (255, 255, 0),
+                2
+            )
+            for i in range(4):
+
+                cv2.putText(
+                    camera,
+                    f"{names[i]}: {angles[i]:.1f}",
+                    (20, 240 + i * 35),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.7,
+                    (0, 255, 0),
+                    2
+                )
+            # Fingertip coordinates
+            x1, y1 = points[4]
+            x2, y2 = points[8]
+
+            # Palm reference coordinates
+            wx, wy = points[0]
+            mx, my = points[9]
+
+            # Fingertip distance
+            distance = math.hypot(
+                x2 - x1, y2 - y1
+            )
+
+            # Palm length
+            palm_length = math.hypot(
+                mx - wx, my - wy
+            )
+
+            # Normalize distance
+            normalized_distance = (
+                distance / max(palm_length, 1)
+            )
+
+            # Store current measurement
+            current_distance = normalized_distance
+
+            # ==================================
+            # 6. EXPONENTIAL SMOOTHING
+            # ==================================
+
+            if smoothed_distance is None:
+
+                smoothed_distance = normalized_distance
+
+            else:
+
+                smoothed_distance = (
+                    alpha * normalized_distance
+                    + (1 - alpha) * smoothed_distance
+                )
+
+            # ==================================
+            # 7. CONTROL VIDEO TIME
+            # ==================================
+
+            if calibrated:
+
+                target_frame = int(np.interp(
+                    smoothed_distance,
+                    [min_distance, max_distance],
+                    [0, total_frames - 1]
+                ))
+
+                difference = abs(
+                    target_frame - frame_index
+                )
+
+                # Deadband with endpoint correction
+                if difference > deadband or (
+                    target_frame in (0, total_frames - 1)
+                    and difference > 0
+                ):
+
+                    if target_frame > frame_index:
+                        status = "FORWARD"
+
+                    else:
+                        status = "REVERSE"
+
+                    frame_index = target_frame
+
+                else:
+                    status = "FROZEN"
+
+            else:
+                status = "CALIBRATING"
+
+            # ==================================
+            # 8. VISUALIZE GESTURE
+            # ==================================
+
+            cv2.circle(
+                camera, (x1, y1), 10,
+                (255, 0, 255), -1
+            )
+
+            cv2.circle(
+                camera, (x2, y2), 10,
+                (255, 0, 255), -1
+            )
+
+            cv2.line(
+                camera, (x1, y1), (x2, y2),
+                (255, 0, 255), 3
+            )
+
+            cv2.line(
+                camera, (wx, wy), (mx, my),
+                (0, 255, 0), 2
+            )
+
+            # Display raw distance
+            cv2.putText(
+                camera,
+                f"Raw Distance: {normalized_distance:.2f}",
+                (20, 40),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7, (0, 255, 255), 2
+            )
+
+            # Display smoothed distance
+            cv2.putText(
+                camera,
+                f"Smoothed Distance: {smoothed_distance:.2f}",
+                (20, 70),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7, (0, 255, 0), 2
+            )
+
+        # ======================================
+        # 9. DISPLAY CALIBRATION INFORMATION
+        # ======================================
+
+        min_text = (
+            f"{min_distance:.2f}"
+            if min_distance is not None
+            else "Not set"
+        )
+
+        max_text = (
+            f"{max_distance:.2f}"
+            if max_distance is not None
+            else "Not set"
+        )
+
+        cv2.putText(
+            camera,
+            f"Minimum: {min_text}",
+            (20, 100),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7, (255, 255, 255), 2
+        )
+
+        cv2.putText(
+            camera,
+            f"Maximum: {max_text}",
+            (20, 130),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7, (255, 255, 255), 2
+        )
+
+        cv2.putText(
+            camera,
+            f"Alpha: {alpha} | Deadband: {deadband}",
+            (20, 160),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7, (255, 255, 255), 2
+        )
+
+        calibration_color = (
+            (0, 255, 0)
+            if calibrated
+            else (0, 255, 255)
+        )
+
+        cv2.putText(
+            camera,
+            calibration_message,
+            (20, 200),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.65, calibration_color, 2
+        )
+
+        cv2.putText(
+            camera,
+            "M: Min | N: Max | R: Reset | Q: Quit",
+            (20, height - 20),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.55, (255, 255, 255), 2
+        )
+
+        # Calculate actual video progress
+        percentage = (
+            frame_index / max(total_frames - 1, 1)
+        ) * 100
+
+        # ======================================
+        # 10. DISPLAY SELECTED VIDEO FRAME
+        # ======================================
+
+        output = frames[frame_index].copy()
+
+        cv2.putText(
+            output, status,
+            (20, 35),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.8, (0, 255, 255), 2
+        )
+
+        cv2.putText(
+            output,
+            f"Frame: {frame_index}/{total_frames - 1}",
+            (20, 65),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.6, (255, 255, 255), 2
+        )
+
+        cv2.putText(
+            output,
+            f"Progress: {percentage:.1f}%",
+            (20, 90),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.6, (255, 255, 255), 2
+        )
+
+        # Timeline background
+        cv2.rectangle(
+            output,
+            (20, 330), (620, 345),
+            (100, 100, 100), -1
+        )
+
+        bar_width = int(600 * percentage / 100)
+
+        # Timeline progress
+        if bar_width > 0:
+
+            cv2.rectangle(
+                output,
+                (20, 330),
+                (20 + bar_width, 345),
+                (0, 255, 0), -1
+            )
+
+        # Display both windows
+        cv2.imshow("Gesture Controller", camera)
+        cv2.imshow("ChronoVision", output)
+
+        # ======================================
+        # 11. KEYBOARD CALIBRATION
+        # ======================================
+
+        key = cv2.waitKey(1) & 0xFF
+
+        if key == ord('q'):
+            break
+
+        # Capture minimum distance
+        elif key == ord('m'):
+
+            if current_distance is not None:
+
+                min_distance = current_distance
+                calibrated = False
+
+                calibration_message = (
+                    "Spread fingers and press N"
+                )
+
+                print(
+                    f"Minimum distance: {min_distance:.3f}"
+                )
+
+            else:
+                calibration_message = "No hand detected"
+
+        # Capture maximum distance
+        elif key == ord('n'):
+
+            if current_distance is None:
+
+                calibration_message = "No hand detected"
+
+            elif min_distance is None:
+
+                calibration_message = "Set minimum using M first"
+
+            else:
+
+                max_distance = current_distance
+                calibrated = False
+
+                print(
+                    f"Maximum distance: {max_distance:.3f}"
+                )
+
+        # Reset calibration
+        elif key == ord('r'):
+
+            min_distance = None
+            max_distance = None
+
+            calibrated = False
+            current_distance = None
+            smoothed_distance = None
+
+            frame_index = 0
+            percentage = 0
+
+            calibration_message = (
+                "Pinch fingers and press M"
+            )
+
+            print("Calibration reset")
+
+        # ======================================
+        # 12. VALIDATE CALIBRATION
+        # ======================================
+
+        if (
+            key in (ord('m'), ord('n'))
+            and current_distance is not None
+            and min_distance is not None
+            and max_distance is not None
+        ):
+
+            if max_distance - min_distance >= 0.1:
+
+                calibrated = True
+                smoothed_distance = current_distance
+
+                calibration_message = (
+                    "Calibration successful!"
+                )
+
+                print("Calibration successful!")
+
+                print(
+                    f"Range: {min_distance:.3f} "
+                    f"to {max_distance:.3f}"
+                )
+
+            else:
+
+                calibrated = False
+
+                calibration_message = (
+                    "Invalid range. Recalibrate using R"
+                )
+
+                print("Invalid calibration range")
+
+# ==========================================
+# 13. CLEANUP
+# ==========================================
+
+finally:
+
+    cap.release()
+    detector.close()
+    cv2.destroyAllWindows()
+
+    print("ChronoVision closed successfully")
