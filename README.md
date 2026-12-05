@@ -24,13 +24,16 @@ What if you could move time forward, rewind it, or freeze it with your hands?
 
 ChronoVision explores that idea through computer vision and human-computer interaction. A standard webcam captures hand movements, MediaPipe estimates hand landmarks, and a temporal control engine translates gestures into video playback commands. No specialized hardware is required.
 
-Built as a personal experiment driven by curiosity, ChronoVision evolved from basic webcam capture into a modular interactive application with two-handed controls, cinematic effects and seamless scene transitions.
+Built as a personal experiment driven by curiosity, ChronoVision evolved from basic webcam capture into a modu
 
-## Demo
+lar interactive application with two-handed controls, cinematic effects and seamless scene transitions.
 
-A demonstration recording is coming soon.
+## 🎬 Live Demonstration
 
-<!-- After recording, save an authorized demo GIF as demo/chronovision.gif and replace the sentence above with: ![ChronoVision demonstration](demo/chronovision.gif) -->
+Watch ChronoVision in action — real-time gesture-based
+time manipulation, scene switching and cinematic effects.
+
+[▶ Watch the demonstration](demo/ChronoVision_Demo.mp4)
 
 ## Features
 
